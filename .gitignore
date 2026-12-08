@@ -13,4 +13,5 @@ internal/admin/static/app.js
 internal/admin/static/app.css
 manager/bin/
 manager/obj/
+internal/desktop/payload.zip
 dist/

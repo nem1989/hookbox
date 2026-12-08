@@ -1,0 +1,149 @@
+{
+  "api_version": 2,
+  "id": "vsphere",
+  "name": "vSphere 8",
+  "category": "action",
+  "entrypoint": "plugin.wasm",
+  "permissions": ["http"],
+  "validate": true,
+  "can_discover": false,
+  "default_settings": {
+    "vcenters": []
+  },
+  "default_action": {
+    "operation": "power_on",
+    "vm_name_source": "manual",
+    "vm_name": ""
+  },
+  "template_fields": [
+    "vm_name",
+    "vm_name_pointer"
+  ],
+  "form": {
+    "settings": [
+      {
+        "key": "vcenters",
+        "label": "Подключения vCenter",
+        "type": "list",
+        "fields": [
+          {
+            "key": "id",
+            "label": "ID подключения или версии",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "name",
+            "label": "Название",
+            "type": "text"
+          },
+          {
+            "key": "url",
+            "label": "Адрес vCenter",
+            "type": "text",
+            "required": true,
+            "placeholder": "https://vcenter.example.org"
+          },
+          {
+            "key": "username",
+            "label": "Учётная запись vCenter",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "password",
+            "label": "Пароль vCenter",
+            "type": "password",
+            "required": true
+          },
+          {
+            "key": "ca_file",
+            "label": "Файл корневого сертификата CA",
+            "type": "text"
+          }
+        ],
+        "add": "Добавить vCenter"
+      }
+    ],
+    "action": [
+      {
+        "key": "vcenter",
+        "label": "vCenter",
+        "type": "select",
+        "from": "vcenters",
+        "required": true
+      },
+      {
+        "key": "operation",
+        "label": "Питание ВМ",
+        "type": "select",
+        "options": [
+          {
+            "value": "power_on",
+            "label": "Включить"
+          },
+          {
+            "value": "power_off",
+            "label": "Выключить"
+          }
+        ],
+        "default": "power_on"
+      },
+      {
+        "key": "vm_name_source",
+        "label": "Источник имени ВМ",
+        "type": "select",
+        "options": [
+          {
+            "value": "manual",
+            "label": "Фиксированное имя"
+          },
+          {
+            "value": "payload",
+            "label": "Из входящего JSON"
+          }
+        ],
+        "default": "manual"
+      },
+      {
+        "key": "vm_name",
+        "label": "Имя виртуальной машины",
+        "type": "text",
+        "required": true,
+        "when": {
+          "key": "vm_name_source",
+          "value": "manual",
+          "default": "manual"
+        }
+      },
+      {
+        "key": "vm_name_pointer",
+        "label": "JSON Pointer",
+        "type": "text",
+        "placeholder": "/vm/name",
+        "when": {
+          "key": "vm_name_source",
+          "value": "payload"
+        },
+        "default": ""
+      }
+    ],
+    "summary": {
+      "collection": "vcenters",
+      "detail": "url",
+      "label": "Подключения vCenter"
+    },
+    "action_summary": "operation"
+  },
+  "secrets": [
+    {
+      "collection": "vcenters",
+      "field": "password",
+      "identity": "id",
+      "bind": [
+        "username"
+      ],
+      "origin": "url"
+    }
+  ]
+}

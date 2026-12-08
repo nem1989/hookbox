@@ -42,14 +42,26 @@ func BearerHash(r *http.Request) string {
 }
 
 func NewHooks(serviceCtx context.Context, c *config.Config) http.Handler {
-	paths := make(map[string]string)
-	for name, h := range c.Hooks {
-		if h.Enabled {
-			paths[h.Path] = name
-		}
-	}
-	slots := make(chan struct{}, c.General.Concurrent)
+	return NewDynamicHooks(serviceCtx, c, func() *config.Config { return c })
+}
+func NewDynamicHooks(serviceCtx context.Context, initial *config.Config, snapshot func() *config.Config) http.Handler {
+	slots := make(chan struct{}, initial.General.Concurrent)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := snapshot()
+		if c == nil {
+			JSON(w, 503, map[string]string{"detail": "Catalog unavailable"})
+			return
+		}
+		paths := c.Routes
+		if paths == nil {
+			paths = make(map[string]string)
+			for name, h := range c.Hooks {
+				if h.Enabled {
+					paths[h.Path] = name
+				}
+			}
+
+		}
 		detail := func(status int, msg string) { JSON(w, status, map[string]string{"detail": msg}) }
 		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
 			JSON(w, 200, map[string]string{"status": "ok"})
@@ -84,7 +96,7 @@ func NewHooks(serviceCtx context.Context, c *config.Config) http.Handler {
 		}
 		if !slices.ContainsFunc(roles, func(role string) bool {
 			ids := c.Security.Roles[role]
-			return slices.Contains(ids, name) || slices.Contains(ids, "*")
+			return slices.Contains(ids, name) || slices.Contains(ids, "*") || slices.ContainsFunc(h.Groups, func(g string) bool { return slices.Contains(c.Security.GroupRoles[role], g) })
 		}) {
 			detail(403, "Access denied")
 			return
@@ -186,16 +198,26 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) (json.RawMess
 // json.Valid accepts unpaired UTF-16 surrogates. Python's UTF-8 payload contract rejects them.
 func validEscapes(b []byte) bool {
 	for i := 0; i < len(b); i++ {
-		if b[i] != '\\' { continue }
+		if b[i] != '\\' {
+			continue
+		}
 		i++
-		if b[i] != 'u' { continue }
+		if b[i] != 'u' {
+			continue
+		}
 		var word [2]byte
 		_, _ = hex.Decode(word[:], b[i+1:i+5])
 		i += 4
-		if word[0] < 0xd8 || word[0] > 0xdf { continue }
-		if word[0] >= 0xdc || i+6 >= len(b) || b[i+1] != '\\' || b[i+2] != 'u' { return false }
+		if word[0] < 0xd8 || word[0] > 0xdf {
+			continue
+		}
+		if word[0] >= 0xdc || i+6 >= len(b) || b[i+1] != '\\' || b[i+2] != 'u' {
+			return false
+		}
 		_, _ = hex.Decode(word[:], b[i+3:i+7])
-		if word[0] < 0xdc || word[0] > 0xdf { return false }
+		if word[0] < 0xdc || word[0] > 0xdf {
+			return false
+		}
 		i += 6
 	}
 	return true

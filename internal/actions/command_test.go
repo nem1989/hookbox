@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+ "github.com/nem1989/hookbox/internal/runner"
 	"time"
 
 	"github.com/nem1989/hookbox/internal/config"
@@ -127,16 +128,16 @@ func TestCommandStreams(t *testing.T) {
 
 func TestCommandFailures(t *testing.T) {
 	a := action(t, "fail")
-	if _, err := RunCommand(t.Context(), a, nil); err != commandFailed || strings.Contains(err.Error(), "private") {
+	if _, err := RunCommand(t.Context(), a, nil); err != runner.CommandFailed || strings.Contains(err.Error(), "private") {
 		t.Fatal(err)
 	}
 	a.Command[0] = filepath.Join(t.TempDir(), "missing")
-	if _, err := RunCommand(t.Context(), a, nil); err != startFailed {
+	if _, err := RunCommand(t.Context(), a, nil); err != runner.StartFailed {
 		t.Fatal(err)
 	}
 	a = action(t, "sleep")
 	a.Timeout = .15
-	if _, err := RunCommand(t.Context(), a, json.RawMessage(strings.Repeat(" ", 1<<20)+"null")); err != timedOut {
+	if _, err := RunCommand(t.Context(), a, json.RawMessage(strings.Repeat(" ", 1<<20)+"null")); err != runner.TimedOut {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -151,7 +152,7 @@ func TestCaptureUTF8(t *testing.T) {
 		"мир": "мир", "\xff\xff": "��", "\xe2\x82": "�", "\xe2\x82X": "�X",
 		"\xe0\x80\x80": "���", "\xf0\x9f\x98\x80": "😀",
 	} {
-		if got := outputText([]byte(input)); got != want {
+		if got := runner.OutputText([]byte(input)); got != want {
 			t.Errorf("%x: got %q, want %q", input, got, want)
 		}
 	}
@@ -188,7 +189,7 @@ func TestCommandTree(t *testing.T) {
 			a := action(t, "spawn", mode, ready)
 			a.Timeout = 3
 			_, err := RunCommand(t.Context(), a, nil)
-			if mode == "detached-stdio" && err != nil || mode != "detached-stdio" && err != timedOut {
+			if mode == "detached-stdio" && err != nil || mode != "detached-stdio" && err != runner.TimedOut {
 				t.Fatalf("unexpected action status: %v", err)
 			}
 			if _, err := os.Stat(ready); err != nil {

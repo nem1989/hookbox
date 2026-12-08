@@ -1,0 +1,16 @@
+# Copy to config.yaml. Manage webhooks, roles, users and tokens at /admin.
+# On first startup Hookbox creates the SQLite database and the initial admin password.
+general:
+  host: 127.0.0.1
+  port: 8080
+  url: http://localhost:8080
+  # For TLS terminated by a reverse proxy, set its exact public origin:
+  # admin_origin: https://hooks.example.com
+  database_path: data/hookbox.sqlite3
+  log_level: info
+  max_body_bytes: 1048576
+  body_timeout_seconds: 30
+  max_concurrent_requests: 8
+  # ssl:
+  #   certfile: certs/server.crt
+  #   keyfile: certs/server.key

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/nem1989/hookbox/internal/config"
+	"github.com/nem1989/hookbox/internal/runner"
 )
 
 var client = func() *http.Client {
@@ -22,6 +23,16 @@ var client = func() *http.Client {
 }()
 
 func Execute(ctx context.Context, a config.Action, payload json.RawMessage, expose bool) (map[string]any, error) {
+	if a.Templates && !(a.Type == "plugin" && (!a.Enabled || a.Provider == nil || !a.Provider.Enabled)) {
+		var err error
+		a, err = prepare(a, payload)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if a.Type == "plugin" {
+		return executePlugin(ctx, a, payload, expose)
+	}
 	if a.Type == "command" {
 		r, err := RunCommand(ctx, a, payload)
 		if err != nil {
@@ -45,7 +56,7 @@ func Execute(ctx context.Context, a config.Action, payload json.RawMessage, expo
 			body = json.RawMessage("null")
 		}
 	}
-	failed := &Error{"http_failed", "HTTP action could not be completed.", 502}
+	failed := &Error{Code: "http_failed", Message: "HTTP action could not be completed.", Status: 502}
 	req, err := http.NewRequestWithContext(ctx, a.Method, a.URL, bytes.NewReader(body))
 	if err != nil {
 		return nil, failed
@@ -68,11 +79,11 @@ func Execute(ctx context.Context, a config.Action, payload json.RawMessage, expo
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &Error{"http_failed", "HTTP action returned an unsuccessful status.", 502}
+		return nil, &Error{Code: "http_failed", Message: "HTTP action returned an unsuccessful status.", Status: 502}
 	}
 	for _, value := range resp.Header.Values("Content-Encoding") {
 		if !strings.EqualFold(strings.TrimSpace(value), "identity") {
-			return nil, &Error{"http_encoding", "HTTP action returned an unsupported content encoding.", 502}
+			return nil, &Error{Code: "http_encoding", Message: "HTTP action returned an unsupported content encoding.", Status: 502}
 		}
 	}
 	output, err := io.ReadAll(io.LimitReader(resp.Body, a.MaxOutput+1))
@@ -84,7 +95,7 @@ func Execute(ctx context.Context, a config.Action, payload json.RawMessage, expo
 	}
 	result := map[string]any{"type": "http", "status_code": resp.StatusCode, "output_truncated": int64(len(output)) > a.MaxOutput}
 	if expose {
-		result["body"] = outputText(output[:min(int64(len(output)), a.MaxOutput)])
+		result["body"] = runner.OutputText(output[:min(int64(len(output)), a.MaxOutput)])
 	}
 	return result, nil
 }

@@ -7,10 +7,10 @@ $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath (Join-Path $InstallDirectory 'hookbox.exe')).ProviderPath
 if (-not $ConfigPath) { $ConfigPath = Join-Path $InstallDirectory 'config.yaml' }
 $config = (Resolve-Path -LiteralPath $ConfigPath).ProviderPath
-& $exe --config $config --check-config
+& $exe --config $config --check-config | Out-Host
 if ($LASTEXITCODE) { throw 'Invalid configuration' }
 if (Get-Service -Name Hookbox -ErrorAction SilentlyContinue) { throw 'Hookbox service already exists' }
-$binaryPath = '"{0}" --config "{1}"' -f $exe, $config
+$binaryPath = '"{0}" --service --config "{1}"' -f $exe, $config
 # Invoke sc.exe through ProcessStartInfo so the quotes inside binPath survive Windows PowerShell 5.1.
 $psi = New-Object Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $env:SystemRoot 'System32\sc.exe'

@@ -1,0 +1,31 @@
+{
+  "api_version": 2,
+  "id": "greeting",
+  "name": "Приветствие",
+  "entrypoint": "plugin.wasm",
+  "default_settings": {
+    "prefix": "Привет"
+  },
+  "default_action": {
+    "name": "{{ payload.name }}"
+  },
+  "template_fields": [
+    "name"
+  ],
+  "form": {
+    "settings": [
+      {
+        "key": "prefix",
+        "label": "Приветствие",
+        "type": "text"
+      }
+    ],
+    "action": [
+      {
+        "key": "name",
+        "label": "Имя",
+        "type": "text"
+      }
+    ]
+  }
+}

@@ -7,6 +7,37 @@ import (
 )
 
 const fixture = "webhook:\n  test:\n    actions:\n      - type: command\n        command: [echo, '${ARG}']\nsecurity:\n  roles:\n    r: [test]\n"
+
+func TestListenerPorts(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		general string
+		webhook, admin int
+	}{
+		{"legacy defaults", "{}", 8080, 8081},
+		{"legacy custom webhook", "{port: 8090}", 8090, 8081},
+		{"independent", "{port: 8090, admin_port: 8091}", 8090, 8091},
+		{"admin only", "{admin_port: 65535}", 8080, 65535},
+		{"lowest port", "{admin_port: 1}", 8080, 1},
+		{"zero", "{admin_port: 0}", 0, 0},
+		{"negative", "{admin_port: -1}", 0, 0},
+		{"overflow", "{admin_port: 65536}", 0, 0},
+		{"invalid type", "{admin_port: '8081'}", 0, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw := []byte("general: " + test.general + "\nwebhook: {}\nsecurity: {}\n")
+			cfg, err := Load(raw, t.TempDir())
+			if test.admin == 0 {
+				if err == nil { t.Fatal("expected invalid port to be rejected") }
+				return
+			}
+			if err != nil { t.Fatal(err) }
+			if cfg.General.Port != test.webhook || cfg.General.AdminPort != test.admin {
+				t.Fatalf("got webhook port %d and management port %d", cfg.General.Port, cfg.General.AdminPort)
+			}
+		})
+	}
+}
 func TestConfiguration(t *testing.T) {
 	t.Setenv("ARG","value: [1]")
 	dir:=t.TempDir()

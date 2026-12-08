@@ -1,0 +1,120 @@
+{
+  "api_version": 2,
+  "id": "python",
+  "name": "Python",
+  "category": "interpreter",
+  "entrypoint": "plugin.wasm",
+  "permissions": ["resolve_path", "run_command", "discover_interpreters"],
+  "validate": true,
+  "can_discover": true,
+  "default_settings": {
+    "versions": [],
+    "arguments": [
+      "-u"
+    ]
+  },
+  "default_action": {},
+  "template_fields": [
+    "arguments",
+    "env"
+  ],
+  "form": {
+    "settings": [
+      {
+        "key": "versions",
+        "label": "Интерпретаторы",
+        "type": "list",
+        "fields": [
+          {
+            "key": "id",
+            "label": "ID подключения или версии",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "name",
+            "label": "Название",
+            "type": "text"
+          },
+          {
+            "key": "executable",
+            "label": "Исполняемый файл",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "output_encoding",
+            "label": "Кодировка вывода",
+            "type": "select",
+            "options": [
+              {
+                "value": "utf-8",
+                "label": "utf-8"
+              },
+              {
+                "value": "cp866",
+                "label": "cp866"
+              },
+              {
+                "value": "cp1251",
+                "label": "cp1251"
+              }
+            ],
+            "default": "utf-8"
+          }
+        ],
+        "add": "Добавить версию",
+        "discovery": true
+      },
+      {
+        "key": "cwd",
+        "label": "Рабочий каталог по умолчанию",
+        "type": "text"
+      },
+      {
+        "key": "arguments",
+        "label": "Параметры интерпретатора, по одному на строку",
+        "type": "lines",
+        "default": [
+          "-u"
+        ]
+      }
+    ],
+    "action": [
+      {
+        "key": "version",
+        "label": "Версия интерпретатора",
+        "type": "select",
+        "required": true,
+        "from": "versions"
+      },
+      {
+        "key": "script_path",
+        "label": "Путь к скрипту",
+        "type": "text",
+        "required": true
+      },
+      {
+        "key": "cwd",
+        "label": "Рабочий каталог",
+        "type": "text"
+      },
+      {
+        "key": "stdin_from_payload",
+        "label": "Передавать JSON в stdin",
+        "type": "boolean"
+      },
+      {
+        "key": "arguments",
+        "label": "Аргументы скрипта, по одному на строку",
+        "type": "lines"
+      }
+    ],
+    "summary": {
+      "collection": "versions",
+      "detail": "executable",
+      "label": "Интерпретаторы"
+    },
+    "action_summary": "script_path"
+  }
+}

@@ -1,4 +1,4 @@
-package actions
+package runner
 
 import (
 	"errors"
@@ -8,7 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type linuxTree struct{ root *os.Process }
+type linuxTree struct {
+	root *os.Process
+}
 
 func startTree(path string, argv []string, dir string, env []string, files [3]*os.File) (processTree, error) {
 	root, err := os.StartProcess(path, argv, &os.ProcAttr{
