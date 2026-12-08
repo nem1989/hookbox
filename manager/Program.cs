@@ -12,6 +12,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--verify-runtime"])
+        {
+            _ = typeof(Form).Assembly.GetName();
+            _ = typeof(CoreWebView2Environment).Assembly.GetName();
+            _ = typeof(WebView2).Assembly.GetName();
+            Console.WriteLine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory());
+            return 0;
+        }
+
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

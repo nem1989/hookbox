@@ -3,14 +3,17 @@ package desktop
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -26,45 +29,96 @@ func Run(exe, config, elevated string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if err := unpack(dir); err != nil {
+	if err := unpack(dir, payload); err != nil {
 		return err
 	}
 	args := []string{"--host", exe, "--config", config}
 	if elevated != "" {
 		args = append(args, "--elevated", elevated)
 	}
-	launch := filepath.Join(dir, "HookboxDesktop.exe")
-	if _, err := os.Stat(launch); errors.Is(err, os.ErrNotExist) {
-		programs, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
-		if err != nil {
-			return err
-		}
-		launch = filepath.Join(programs, "dotnet", "dotnet.exe")
-		args = append([]string{filepath.Join(dir, "HookboxDesktop.dll")}, args...)
+	cmd, err := launchCommand(context.Background(), dir, elevated != "", args...)
+	if err != nil {
+		return err
 	}
-	cmd := exec.Command(launch, args...)
-	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("Windows desktop: %w", err)
 	}
 	return nil
 }
 
-func unpack(dir string) error {
-	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+func launchCommand(ctx context.Context, dir string, elevated bool, args ...string) (*exec.Cmd, error) {
+	launch := filepath.Join(dir, "HookboxDesktop.exe")
+	runtimeRoot := ""
+	if info, err := os.Stat(launch); errors.Is(err, os.ErrNotExist) {
+		runtimeRoot = filepath.Join(dir, "dotnet")
+		launch = filepath.Join(runtimeRoot, "dotnet.exe")
+		dll := filepath.Join(dir, "HookboxDesktop.dll")
+		for _, required := range []string{launch, dll} {
+			info, err := os.Stat(required)
+			if err != nil || !info.Mode().IsRegular() {
+				return nil, fmt.Errorf("Windows desktop package is missing %s", filepath.Base(required))
+			}
+		}
+		args = append([]string{dll}, args...)
+	} else if err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, errors.New("invalid Windows desktop executable")
+	}
+	cmd := exec.CommandContext(ctx, launch, args...)
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	for _, entry := range os.Environ() {
+		if !elevated || !runtimeOverride(entry) {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	cmd.Env = append(cmd.Env, "DOTNET_BUNDLE_EXTRACT_BASE_DIR="+filepath.Join(dir, "apphost"))
+	if runtimeRoot != "" {
+		cmd.Env = append(cmd.Env, "DOTNET_ROOT="+runtimeRoot, "DOTNET_ROOT_X64="+runtimeRoot)
+	}
+	return cmd, nil
+}
+
+func runtimeOverride(entry string) bool {
+	name, _, _ := strings.Cut(entry, "=")
+	name = strings.ToUpper(name)
+	for _, prefix := range []string{"DOTNET_", "CORECLR_", "COREHOST_", "COMPLUS_", "COR_"} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func unpack(dir string, data []byte) error {
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return err
 	}
 	for _, file := range archive.File {
-		if !filepath.IsLocal(file.Name) || filepath.Base(file.Name) != file.Name || !file.Mode().IsRegular() {
+		name := strings.TrimSuffix(file.Name, "/")
+		if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, `\:`) || !filepath.IsLocal(filepath.FromSlash(name)) {
 			return fmt.Errorf("invalid file in embedded desktop: %q", file.Name)
+		}
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if file.Mode().IsDir() {
+			if err := os.MkdirAll(path, 0700); err != nil {
+				return err
+			}
+			continue
+		}
+		if !file.Mode().IsRegular() {
+			return fmt.Errorf("invalid file type in embedded desktop: %q", file.Name)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
 		}
 		src, err := file.Open()
 		if err != nil {
 			return err
 		}
-		dest, err := os.OpenFile(filepath.Join(dir, file.Name), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		dest, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 		if err != nil {
 			src.Close()
 			return err

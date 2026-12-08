@@ -31,8 +31,13 @@ try {
     }
     $desktopExe = Join-Path $payload 'HookboxDesktop.exe'
     $desktopDll = Join-Path $payload 'HookboxDesktop.dll'
-    if (!(Test-Path -LiteralPath $desktopExe) -and !(Test-Path -LiteralPath $desktopDll)) {
-        throw 'Missing desktop application in the payload.'
+    $runtimeConfig = Join-Path $payload 'HookboxDesktop.runtimeconfig.json'
+    $portableDotnet = Join-Path $payload 'dotnet/dotnet.exe'
+    if (!(Test-Path -LiteralPath $desktopExe -PathType Leaf) -and
+        (!(Test-Path -LiteralPath $desktopDll -PathType Leaf) -or
+         !(Test-Path -LiteralPath $runtimeConfig -PathType Leaf) -or
+         !(Test-Path -LiteralPath $portableDotnet -PathType Leaf))) {
+        throw 'The desktop payload requires a self-contained executable or an application with a bundled runtime.'
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $stagedZip, [IO.Compression.CompressionLevel]::Optimal, $false)

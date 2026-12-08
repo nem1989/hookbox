@@ -40,6 +40,8 @@ PowerShell и Python доступны как интерпретаторы пол
 .\build-windows.ps1 -InstallTools
 ```
 
+Для подписи Windows-сборки укажи `-SigningCertificateThumbprint` с отпечатком сертификата подписи кода. Скрипт подписывает оба EXE через Authenticode и проверяет подписи перед установкой файлов в `dist/windows`. Если у издателя есть совместимый сервер отметок времени, укажи его через `-TimestampServer`.
+
 ```sh
 cd web
 npm install

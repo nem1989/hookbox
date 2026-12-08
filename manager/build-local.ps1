@@ -9,11 +9,25 @@ if ($PSVersionTable.PSVersion.Major -lt 7 -or ![Environment]::Is64BitProcess) {
     throw 'The fallback compiler requires 64-bit PowerShell 7.'
 }
 $referencesDir = Join-Path $PSHOME 'ref'
-$runtimeRoot = Join-Path $env:ProgramFiles 'dotnet\shared\Microsoft.WindowsDesktop.App'
-$desktopRuntime = Get-ChildItem -LiteralPath $runtimeRoot -Directory |
-    Where-Object Name -Match '^10\.0\.\d+$' |
+$dotnetRoot = Join-Path $env:ProgramFiles 'dotnet'
+$desktopRoot = Join-Path $dotnetRoot 'shared\Microsoft.WindowsDesktop.App'
+$coreRoot = Join-Path $dotnetRoot 'shared\Microsoft.NETCore.App'
+$hostRoot = Join-Path $dotnetRoot 'host\fxr'
+$desktopRuntime = Get-ChildItem -LiteralPath $desktopRoot -Directory -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.Name -match '^10\.0\.\d+$' -and
+        (Test-Path -LiteralPath (Join-Path $coreRoot "$($_.Name)\coreclr.dll") -PathType Leaf)
+    } |
     Sort-Object { [Version] $_.Name } -Descending | Select-Object -First 1
-if (!$desktopRuntime -or !(Test-Path -LiteralPath $referencesDir)) {
+$hostRuntime = Get-ChildItem -LiteralPath $hostRoot -Directory -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.Name -match '^10\.0\.\d+$' -and
+        (Test-Path -LiteralPath (Join-Path $_.FullName 'hostfxr.dll') -PathType Leaf)
+    } |
+    Sort-Object { [Version] $_.Name } -Descending | Select-Object -First 1
+if (!$desktopRuntime -or !$hostRuntime -or
+    !(Test-Path -LiteralPath (Join-Path $dotnetRoot 'dotnet.exe') -PathType Leaf) -or
+    !(Test-Path -LiteralPath $referencesDir -PathType Container)) {
     throw 'Install the .NET 10 SDK or the x64 .NET 10 Desktop Runtime and PowerShell 7.'
 }
 
@@ -123,6 +137,23 @@ try {
     }
     [IO.File]::WriteAllBytes($app, $compiled.ToArray())
 } finally { $compiled.Dispose() }
-$runtimeconfig = '{"runtimeOptions":{"tfm":"net10.0","framework":{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}}}'
+$runtimeconfig = '{"runtimeOptions":{"tfm":"net10.0","framework":{"name":"Microsoft.WindowsDesktop.App","version":"' +
+    $desktopRuntime.Name + '"}}}'
 [IO.File]::WriteAllText((Join-Path $OutputDirectory 'HookboxDesktop.runtimeconfig.json'), $runtimeconfig)
+
+# The private muxer resolves both frameworks beside dotnet.exe. Keep their
+# normal .NET directory structure and ship only the selected runtime versions.
+$portableDotnet = Join-Path $OutputDirectory 'dotnet'
+$portableHost = Join-Path $portableDotnet 'host\fxr'
+$portableCore = Join-Path $portableDotnet 'shared\Microsoft.NETCore.App'
+$portableDesktop = Join-Path $portableDotnet 'shared\Microsoft.WindowsDesktop.App'
+foreach ($directory in $portableHost, $portableCore, $portableDesktop) {
+    [void][IO.Directory]::CreateDirectory($directory)
+}
+foreach ($name in 'dotnet.exe', 'LICENSE.txt', 'ThirdPartyNotices.txt') {
+    Copy-Item -LiteralPath (Join-Path $dotnetRoot $name) -Destination $portableDotnet
+}
+Copy-Item -LiteralPath $hostRuntime.FullName -Destination $portableHost -Recurse
+Copy-Item -LiteralPath (Join-Path $coreRoot $desktopRuntime.Name) -Destination $portableCore -Recurse
+Copy-Item -LiteralPath $desktopRuntime.FullName -Destination $portableDesktop -Recurse
 Write-Host "Built $app with the local PowerShell compiler"

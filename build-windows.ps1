@@ -1,7 +1,15 @@
 [CmdletBinding()]
-param([switch] $InstallTools, [switch] $SkipDesktopSmoke)
+param(
+    [switch] $InstallTools,
+    [switch] $SkipDesktopSmoke,
+    [ValidatePattern('^[0-9a-f]{40}$')][string] $SigningCertificateThumbprint,
+    [ValidatePattern('^http://[^\s]+$')][string] $TimestampServer
+)
 
 $ErrorActionPreference = 'Stop'
+if ($TimestampServer -and !$SigningCertificateThumbprint) {
+    throw '-TimestampServer requires -SigningCertificateThumbprint.'
+}
 $root = $PSScriptRoot
 $savedPath = $env:Path
 
@@ -51,10 +59,18 @@ try {
     if (!(Test-Path -LiteralPath $legacy)) { $legacy = $null }
     & (Join-Path $root 'deploy/go/build-desktop.ps1') -OutputFile $payload -LegacyManager $legacy
     Invoke-Checked $go @('test', '-count=1', '-timeout=3m', './...')
+    Invoke-Checked $go @('test', '-tags', 'hookbox_desktop', './internal/desktop', '-run', '^TestEmbeddedDesktopRuntime$', '-count=1', '-timeout=90s')
+    & (Join-Path $root 'deploy/go/sign-windows.test.ps1')
     [void][IO.Directory]::CreateDirectory($stage)
     $exe = Join-Path $stage 'hookbox.exe'
+    $updater = Join-Path $stage 'hookbox-update.exe'
     Invoke-Checked $go @('build', '-trimpath', '-tags', 'hookbox_desktop', '-ldflags=-H=windowsgui', '-o', $exe, './cmd/hookbox')
-    Invoke-Checked $go @('build', '-trimpath', '-o', (Join-Path $stage 'hookbox-update.exe'), './cmd/hookbox-update')
+    Invoke-Checked $go @('build', '-trimpath', '-o', $updater, './cmd/hookbox-update')
+    if ($SigningCertificateThumbprint) {
+        $signing = @{Path = @($exe, $updater); Thumbprint = $SigningCertificateThumbprint}
+        if ($TimestampServer) { $signing.TimestampServer = $TimestampServer }
+        & (Join-Path $root 'deploy/go/sign-windows.ps1') @signing
+    }
     Invoke-Checked $node @('deploy/go/package-plugins.test.mjs')
     Invoke-Checked $node @('deploy/go/package-plugins.mjs', $stage)
     Copy-Item -LiteralPath 'config.example.yaml','deploy/go/Start Hookbox.cmd' -Destination $stage
@@ -124,7 +140,7 @@ try {
         }
         throw
     }
-    Copy-Item -LiteralPath (Join-Path $stage 'hookbox-update.exe'),'docs/plugins.md','config.example.yaml','deploy/go/Start Hookbox.cmd','deploy/go/README.md' -Destination $output -Force
+    Copy-Item -LiteralPath $updater,'docs/plugins.md','config.example.yaml','deploy/go/Start Hookbox.cmd','deploy/go/README.md' -Destination $output -Force
     foreach ($name in @('Hookbox Manager.exe', 'WebView2Loader.dll', 'Microsoft.Web.WebView2.Core.xml', 'Microsoft.Web.WebView2.WinForms.xml', 'Microsoft.Web.WebView2.Wpf.xml', 'install-service.ps1')) {
         $obsolete = Join-Path $output $name
         if (Test-Path -LiteralPath $obsolete -PathType Leaf) {
