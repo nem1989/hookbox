@@ -54,4 +54,4 @@ go test -race -count=1 ./...
 
 ## Архив Python
 
-Исходники, тесты, конфигурация и документация прежней версии собраны в [reference/python](reference/python). Полная история прежней `main` сохранена в ветке [archive/python-main](https://github.com/nem1989/hookbox/tree/archive/python-main). Более свежие локальные исходники, документация и регрессии из `webhook-listener` сохранены отдельно в [reference/python-local](reference/python-local). Для работы Go-сервера интерпретатор Python нужен только при запуске пользовательского `.py`-скрипта.
+Исходники, тесты, конфигурация и документация прежней версии собраны в [reference/python](reference/python). История Python-версии доступна от [последнего коммита прежней `main`](https://github.com/nem1989/hookbox/commit/583dcdfc33ba6e8a7f0c0097579092d2b4964c3c). Более свежие локальные исходники, документация и регрессии из `webhook-listener` сохранены отдельно в [reference/python-local](reference/python-local). Для работы Go-сервера интерпретатор Python нужен только при запуске пользовательского `.py`-скрипта.
