@@ -87,7 +87,7 @@ func TestOfflineYAMLChecksRevisionAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(original.Bytes()))
-	const changed = "general: {port: 17001, admin_port: 17002}\nwebhook: {}\nsecurity: {}\n"
+	const changed = "general: {port: 17001, admin_port: 17002, admin_allow_remote: true}\nwebhook: {}\nsecurity: {}\n"
 	save := func(version, src string) error {
 		request, _ := json.Marshal(map[string]string{"sha256": version, "yaml": src})
 		return saveDesktopConfig(file, bytes.NewReader(request))

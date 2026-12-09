@@ -412,7 +412,7 @@ func grantAccess(path string, sid *windows.SID, permissions, inheritance uint32)
 	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
 }
 
-const defaultYAML = "general:\n  host: 127.0.0.1\n  port: 8080\n  admin_port: 8081\n  log_level: info\nwebhook: {}\nsecurity: {}\n"
+const defaultYAML = "general:\n  host: 127.0.0.1\n  port: 8080\n  admin_port: 8081\n  admin_allow_remote: false\n  log_level: info\nwebhook: {}\nsecurity: {}\n"
 
 func readYAML(file string) ([]byte, error) {
 	f, err := os.Open(file)

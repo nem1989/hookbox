@@ -22,17 +22,18 @@ import (
 )
 
 type General struct {
-	DatabasePath string  `json:"database_path"`
-	AdminOrigin  string  `json:"admin_origin"`
-	Host         string  `json:"host"`
-	Port         int     `json:"port"`
-	AdminPort    int     `json:"admin_port"`
-	URL          *string `json:"url"`
-	SSL          *TLS    `json:"ssl"`
-	Level        string  `json:"log_level"`
-	MaxBody      int64   `json:"max_body_bytes"`
-	BodyTimeout  float64 `json:"body_timeout_seconds"`
-	Concurrent   int     `json:"max_concurrent_requests"`
+	DatabasePath     string  `json:"database_path"`
+	AdminOrigin      string  `json:"admin_origin"`
+	Host             string  `json:"host"`
+	Port             int     `json:"port"`
+	AdminPort        int     `json:"admin_port"`
+	AdminAllowRemote bool    `json:"admin_allow_remote"`
+	URL              *string `json:"url"`
+	SSL              *TLS    `json:"ssl"`
+	Level            string  `json:"log_level"`
+	MaxBody          int64   `json:"max_body_bytes"`
+	BodyTimeout      float64 `json:"body_timeout_seconds"`
+	Concurrent       int     `json:"max_concurrent_requests"`
 }
 type TLS struct {
 	Cert string `json:"certfile"`

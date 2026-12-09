@@ -73,7 +73,7 @@ try {
     }
     Invoke-Checked $node @('deploy/go/package-plugins.test.mjs')
     Invoke-Checked $node @('deploy/go/package-plugins.mjs', $stage)
-    Copy-Item -LiteralPath 'config.example.yaml','deploy/go/Start Hookbox.cmd' -Destination $stage
+    Copy-Item -LiteralPath 'config.example.yaml','LICENSE','deploy/go/README.md' -Destination $stage
     Test-HookboxConfig $exe (Join-Path $stage 'config.example.yaml')
     Invoke-Checked $node @('deploy/go/start-local.test.mjs', $stage, '--expect-gui')
     if (!$SkipDesktopSmoke) {
@@ -140,7 +140,11 @@ try {
         }
         throw
     }
-    Copy-Item -LiteralPath $updater,'docs/plugins.md','config.example.yaml','deploy/go/Start Hookbox.cmd','deploy/go/README.md' -Destination $output -Force
+    Copy-Item -LiteralPath $updater,'docs/plugins.md','config.example.yaml','LICENSE','deploy/go/README.md' -Destination $output -Force
+    $obsoleteLauncher = Join-Path $output 'Start Hookbox.cmd'
+    if (Test-Path -LiteralPath $obsoleteLauncher -PathType Leaf) {
+        Remove-Item -LiteralPath $obsoleteLauncher
+    }
     foreach ($name in @('Hookbox Manager.exe', 'WebView2Loader.dll', 'Microsoft.Web.WebView2.Core.xml', 'Microsoft.Web.WebView2.WinForms.xml', 'Microsoft.Web.WebView2.Wpf.xml', 'install-service.ps1')) {
         $obsolete = Join-Path $output $name
         if (Test-Path -LiteralPath $obsolete -PathType Leaf) {

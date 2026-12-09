@@ -61,7 +61,11 @@ try {
   const executable = join(dir, 'hookbox.exe')
   const configuration = join(dir, 'config.yaml')
   const sample = await readFile(join(source, 'config.example.yaml'), 'utf8')
-  const customized = sample.replace('port: 8080', 'port: ' + hook).replace('admin_port: 8081', 'admin_port: ' + management)
+  const customized = sample
+    .replace('port: 8080', 'port: ' + hook)
+    .replace('admin_port: 8081', 'admin_port: ' + management)
+    .replace('admin_allow_remote: false', 'admin_allow_remote: true')
+  assert.match(customized, /^  admin_allow_remote: true$/m)
   await copyFile(join(source, 'hookbox.exe'), executable)
   await writeFile(join(dir, 'config.example.yaml'), customized)
   const env = {
@@ -78,7 +82,9 @@ try {
   const context = browser.contexts()[0]
   const page = context.pages()[0] || await context.waitForEvent('page', { timeout: 10000 })
   await page.getByRole('heading', { name: 'Вебхуки', exact: true }).waitFor({ timeout: 10000 })
-  assert.equal(new URL(page.url()).origin, 'http://127.0.0.1:' + management)
+  assert.equal(new URL(page.url()).origin, 'http://127.0.0.1:' + management,
+    'The desktop panel must use loopback even when remote access is enabled.')
+  assert.equal((await fetch(`http://127.0.0.1:${management}/api/config`)).status, 401)
   assert.equal((await fetch('http://127.0.0.1:' + hook + '/healthz').then(r => r.json())).status, 'ok')
   assert.equal(await readFile(configuration, 'utf8'), customized)
   const secondConfig = join(dir, 'second.yaml')

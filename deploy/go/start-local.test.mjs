@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const source = path.resolve(process.argv[2])
@@ -47,13 +48,16 @@ async function availablePorts() {
   }
 }
 
-async function exercise(port, adminPort, token, secondConfig) {
+async function exercise(port, adminPort, token, { allowRemote, secondConfig }) {
   const panel = `http://127.0.0.1:${adminPort}`
   const env = { ...process.env, HOOKBOX_ADMIN_SHA256: createHash('sha256').update(token).digest('hex') }
-  const child = spawn(path.join(dir, 'hookbox.exe'), ['--no-gui', '--config', path.join(dir, 'config.yaml')], {
-    cwd: tmpdir(), env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+  const mode = allowRemote ? '--desktop-local' : '--no-gui'
+  const child = spawn(path.join(dir, 'hookbox.exe'), [mode, '--config', path.join(dir, 'config.yaml')], {
+    cwd: tmpdir(), env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
   })
   const closed = once(child,'close')
+  const stdout = createInterface({ input: child.stdout })
+  const handshake = once(stdout, 'line')
   let logs = ''
   child.stderr.on('data', data => { logs += data })
   try {
@@ -69,6 +73,16 @@ async function exercise(port, adminPort, token, secondConfig) {
     const reply = await fetch(panel + '/api/config', { headers: { Authorization: 'Bearer ' + token } })
     assert.equal(reply.status, 200)
     assert.equal(await reply.text(), await readFile(path.join(dir, 'config.yaml'), 'utf8'))
+    // The server logs the address reported by the socket after binding.
+    const binding = /\baddress=(\S+) management=true/.exec(logs)?.[1]
+    if (allowRemote) {
+      assert.ok(binding === `0.0.0.0:${adminPort}` || binding === `[::]:${adminPort}`, logs)
+      const [line] = await Promise.race([handshake, delay(3000, undefined, { ref: false }).then(() => assert.fail('Missing desktop handshake'))])
+      assert.deepEqual(JSON.parse(line), { panel_url: panel + '/' })
+    } else {
+      assert.equal(binding, `127.0.0.1:${adminPort}`)
+    }
+    assert.ok(logs.includes(`address=127.0.0.1:${port} management=false`), logs)
     if (secondConfig) {
       const competing = spawnSync(path.join(dir, 'hookbox.exe'), ['--desktop-local', '--config', secondConfig], {
         cwd: tmpdir(), env, windowsHide: true, input: '', encoding: 'utf8', timeout: 5000,
@@ -84,6 +98,11 @@ async function exercise(port, adminPort, token, secondConfig) {
 }
 
 try {
+  const files = await readdir(source)
+  assert.ok(!files.some(file => file.toLowerCase() === 'start hookbox.cmd'), 'The package starts directly from hookbox.exe.')
+  assert.deepEqual(await readFile(path.join(source, 'LICENSE')), await readFile(new URL('../../LICENSE', import.meta.url)))
+  const readme = await readFile(path.join(source, 'README.md'), 'utf8')
+  assert.match(readme, /https:\/\/github\.com\/nem1989\/hookbox\/releases/)
   for (const file of ['hookbox.exe', 'config.example.yaml']) {
     await copyFile(path.join(source, file), path.join(dir, file))
   }
@@ -100,14 +119,15 @@ try {
   assert.match(sample, /^  admin_port: 8081\s*$/m)
   const ports = (hook, admin) => sample.replace('port: 8080', 'port: ' + hook).replace('admin_port: 8081', 'admin_port: ' + admin)
   const example = ports(firstHook, firstAdmin)
-  const custom = ports(nextHook, nextAdmin)
+  assert.match(sample, /^  admin_allow_remote: false\s*$/m)
+  const custom = ports(nextHook, nextAdmin).replace('admin_allow_remote: false', 'admin_allow_remote: true')
   const secondConfig = path.join(dir, 'competing.yaml')
   await writeFile(secondConfig, custom)
   await writeFile(path.join(dir, 'config.yaml'), example)
-  await exercise(firstHook, firstAdmin, randomBytes(32).toString('hex'), secondConfig)
+  await exercise(firstHook, firstAdmin, randomBytes(32).toString('hex'), { allowRemote: false, secondConfig })
   assert.equal(await readFile(path.join(dir, 'config.yaml'), 'utf8'), example)
   await writeFile(path.join(dir, 'config.yaml'), custom)
-  await exercise(nextHook, nextAdmin, randomBytes(32).toString('hex'))
+  await exercise(nextHook, nextAdmin, randomBytes(32).toString('hex'), { allowRemote: true })
   assert.equal(await readFile(path.join(dir, 'config.yaml'), 'utf8'), custom)
 } finally {
   await rm(dir, { recursive: true, force: true, maxRetries: 5 })

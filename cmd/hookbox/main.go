@@ -71,7 +71,7 @@ func parseOptions(args []string, diagnostic io.Writer) (launchOptions, error) {
 	flags.BoolVar(&o.initialize, "initialize-storage", false, "initialize SQLite and local administrator")
 	flags.BoolVar(&o.reset, "set-admin-password", false, "reset the SQLite administrator password")
 	flags.BoolVar(&o.generate, "generate-token", false, "generate a random token and SHA-256 digest")
-	flags.StringVar(&o.panelAddr, "admin-listen", "", "override the management address (default: 127.0.0.1:<general.admin_port>)")
+	flags.StringVar(&o.panelAddr, "admin-listen", "", "override the management address from general.admin_port and general.admin_allow_remote")
 	flags.BoolVar(&o.service, "service", false, "run under Windows Service Control Manager")
 	flags.BoolVar(&o.noGUI, "no-gui", false, "run a foreground server")
 	flags.BoolVar(&o.desktopLocal, "desktop-local", false, "run the Windows desktop session's server")
@@ -160,7 +160,7 @@ func runServer(ctx context.Context, o launchOptions, out io.Writer, ready func()
 	}
 	hash := os.Getenv("HOOKBOX_ADMIN_SHA256")
 	var token string
-	if o.desktopLocal {
+	if o.desktopLocal && (!c.General.AdminAllowRemote || hash == "") {
 		token, hash, err = generateToken()
 		if err != nil {
 			return err
@@ -208,7 +208,11 @@ func runServer(ctx context.Context, o launchOptions, out io.Writer, ready func()
 	var panel http.Handler
 	if hash != "" || rt.Store != nil {
 		if o.panelAddr == "" || o.desktopLocal {
-			o.panelAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(c.General.AdminPort))
+			host := "127.0.0.1"
+			if c.General.AdminAllowRemote {
+				host = ""
+			}
+			o.panelAddr = net.JoinHostPort(host, strconv.Itoa(c.General.AdminPort))
 		}
 		for _, t := range c.Security.Tokens {
 			if equalHash(t.Hash, hash) {
@@ -226,7 +230,11 @@ func runServer(ctx context.Context, o launchOptions, out io.Writer, ready func()
 			if c.General.SSL != nil {
 				scheme = "https"
 			}
-			_ = json.NewEncoder(out).Encode(map[string]string{"panel_url": scheme + "://" + o.panelAddr + "/", "token": token})
+			address := net.JoinHostPort("127.0.0.1", strconv.Itoa(c.General.AdminPort))
+			_ = json.NewEncoder(out).Encode(struct {
+				PanelURL string `json:"panel_url"`
+				Token    string `json:"token,omitempty"`
+			}{scheme + "://" + address + "/", token})
 		}
 		if ready != nil {
 			ready()
@@ -297,7 +305,7 @@ func serveReady(ctx context.Context, c *config.Config, panel http.Handler, panel
 			srv.ReadTimeout = 30 * time.Second
 		}
 		servers = append(servers, srv)
-		slog.Info("listening", "address", item.addr, "management", i > 0)
+		slog.Info("listening", "address", listeners[i].Addr().String(), "management", i > 0)
 		go func(l net.Listener) { done <- srv.Serve(l) }(listeners[i])
 	}
 	if ready != nil && ctx.Err() == nil {

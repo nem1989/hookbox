@@ -38,6 +38,35 @@ func TestListenerPorts(t *testing.T) {
 		})
 	}
 }
+
+func TestAdminAllowRemote(t *testing.T) {
+	for _, tt := range []struct {
+		name, general string
+		want, invalid bool
+	}{
+		{name: "legacy", general: "{}"},
+		{name: "loopback", general: "{admin_allow_remote: false}"},
+		{name: "network", general: "{admin_allow_remote: true}", want: true},
+		{name: "invalid type", general: "{admin_allow_remote: 'true'}", invalid: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load([]byte("general: "+tt.general+"\nwebhook: {}\nsecurity: {}\n"), t.TempDir())
+			if tt.invalid {
+				if err == nil {
+					t.Fatal("expected a non-boolean value to be rejected")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.General.AdminAllowRemote != tt.want {
+				t.Fatalf("admin_allow_remote = %v, want %v", cfg.General.AdminAllowRemote, tt.want)
+			}
+		})
+	}
+}
+
 func TestConfiguration(t *testing.T) {
 	t.Setenv("ARG","value: [1]")
 	dir:=t.TempDir()

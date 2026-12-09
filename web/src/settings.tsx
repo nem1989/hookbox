@@ -26,6 +26,8 @@ export function ServerSettings({ value, edit, disabled }: {
       {text('host', 'Адрес прослушивания вебхуков', '127.0.0.1')}
       {number('port', 'Порт вебхуков', 8080, 65535)}
       {number('admin_port', 'Порт панели управления', 8081, 65535)}
+      <Checkbox label="Разрешить доступ к панели по сети" checked={value.admin_allow_remote === true}
+        onChange={event => edit(['admin_allow_remote'], event.currentTarget.checked)} />
       {text('url', 'Публичный URL вебхуков', 'https://hooks.example.com')}
       {text('admin_origin', 'Внешний origin панели', 'https://admin.example.com')}
     </fieldset>
